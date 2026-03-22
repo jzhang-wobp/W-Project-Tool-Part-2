@@ -67,6 +67,7 @@ function mapRecord(record: Airtable.Record<Airtable.FieldSet>): AirtableCandidat
     tags: get('Tags'),
     previousExperiences: get('Previous Experience'),
     boardSearch: get('Board Searches: Potential'),
+    airtableUrl: `https://airtable.com/${process.env.AIRTABLE_BASE_ID}/${process.env.AIRTABLE_TABLE_ID}/${record.id}`,
   };
 }
 

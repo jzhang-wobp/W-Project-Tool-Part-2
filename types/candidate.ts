@@ -13,6 +13,7 @@ export interface AirtableCandidate {
   tags: string;
   previousExperiences: string;
   boardSearch: string;
+  airtableUrl: string;
 }
 
 export interface RankedCandidate extends AirtableCandidate {

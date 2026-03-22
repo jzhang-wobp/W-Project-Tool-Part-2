@@ -65,6 +65,34 @@ export default function Home() {
     }
   };
 
+  const handleExport = () => {
+    const headers = ['Rank', 'Name', 'Current Job Title', 'LinkedIn', 'Airtable Record', 'Why They\'re a Good Fit'];
+    const rows = results.map((c) => [
+      c.rank,
+      c.name,
+      c.currentJobTitle || '',
+      c.linkedIn || '',
+      c.airtableUrl || '',
+      c.explanation,
+    ]);
+
+    const escape = (val: string | number) => {
+      const str = String(val);
+      return str.includes(',') || str.includes('"') || str.includes('\n')
+        ? `"${str.replace(/"/g, '""')}"`
+        : str;
+    };
+
+    const csv = [headers, ...rows].map((row) => row.map(escape).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `board-candidates-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="min-h-screen bg-slate-50">
       {/* Header */}
@@ -123,23 +151,33 @@ export default function Home() {
             {meta.message ? (
               <p className="text-slate-500 text-sm">{meta.message}</p>
             ) : (
-              <div className="flex flex-wrap items-center gap-3">
-                <p className="text-sm text-slate-600">
-                  Reviewed{' '}
-                  <span className="font-semibold text-slate-800">{meta.totalFound}</span>{' '}
-                  matching candidates
-                </p>
-                <span className="text-slate-300">·</span>
-                <div className="flex flex-wrap gap-1.5">
-                  {meta.keywords.map((kw) => (
-                    <span
-                      key={kw}
-                      className="bg-blue-50 text-blue-600 text-xs px-2.5 py-1 rounded-full border border-blue-100"
-                    >
-                      {kw}
-                    </span>
-                  ))}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-3">
+                  <p className="text-sm text-slate-600">
+                    Reviewed{' '}
+                    <span className="font-semibold text-slate-800">{meta.totalFound}</span>{' '}
+                    matching candidates
+                  </p>
+                  <span className="text-slate-300">·</span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {meta.keywords.map((kw) => (
+                      <span
+                        key={kw}
+                        className="bg-blue-50 text-blue-600 text-xs px-2.5 py-1 rounded-full border border-blue-100"
+                      >
+                        {kw}
+                      </span>
+                    ))}
+                  </div>
                 </div>
+                {results.length > 0 && (
+                  <button
+                    onClick={handleExport}
+                    className="text-xs font-medium text-slate-600 hover:text-slate-900 border border-slate-200 hover:border-slate-400 px-3 py-1.5 rounded-lg hover:bg-slate-50 transition-colors flex items-center gap-1.5"
+                  >
+                    ↓ Export CSV
+                  </button>
+                )}
               </div>
             )}
           </div>
