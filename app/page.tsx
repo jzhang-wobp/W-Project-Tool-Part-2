@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
-import { RankedCandidate, SearchResponse, BoardSearch } from '@/types/candidate';
+import { RankedCandidate, BoardSearch } from '@/types/candidate';
 
 export default function Home() {
   const [roleDescription, setRoleDescription] = useState('');
@@ -13,6 +13,8 @@ export default function Home() {
     message?: string;
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [searchStep, setSearchStep] = useState<0 | 1 | 2 | 3>(0);
+  const [stepLabel, setStepLabel] = useState<string>('');
 
   // Board searches for the "Add to Slate" dropdown — loaded once on mount
   const [boardSearches, setBoardSearches] = useState<BoardSearch[]>([]);
@@ -35,6 +37,8 @@ export default function Home() {
     setError(null);
     setResults([]);
     setMeta(null);
+    setSearchStep(0);
+    setStepLabel('');
 
     try {
       const response = await fetch('/api/search', {
@@ -43,19 +47,66 @@ export default function Home() {
         body: JSON.stringify({ roleDescription }),
       });
 
-      const data: SearchResponse = await response.json();
-
-      if (!response.ok || data.error) {
-        setError(data.error || 'Something went wrong. Please try again.');
+      if (!response.body) {
+        setError('No response from server. Please try again.');
         return;
       }
 
-      setResults(data.results);
-      setMeta({ totalFound: data.totalFound, keywords: data.keywords, message: data.message });
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let receivedDone = false;
+
+      outer: while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const parts = buffer.split('\n\n');
+        buffer = parts.pop() ?? '';
+
+        for (const part of parts) {
+          if (!part.trim()) continue;
+          const lines = part.split('\n');
+          let eventName = 'message';
+          let dataLine = '';
+          for (const line of lines) {
+            if (line.startsWith('event: ')) eventName = line.slice(7).trim();
+            if (line.startsWith('data: ')) dataLine = line.slice(6).trim();
+          }
+          if (!dataLine) continue;
+
+          let payload: Record<string, unknown>;
+          try { payload = JSON.parse(dataLine); } catch { continue; }
+
+          if (eventName === 'progress') {
+            setSearchStep(payload.step as 1 | 2 | 3);
+            setStepLabel(payload.label as string);
+          } else if (eventName === 'done') {
+            receivedDone = true;
+            setResults(payload.results as RankedCandidate[]);
+            setMeta({
+              totalFound: payload.totalFound as number,
+              keywords: payload.keywords as string[],
+              message: payload.message as string | undefined,
+            });
+            break outer;
+          } else if (eventName === 'error') {
+            setError((payload.error as string) || 'Something went wrong. Please try again.');
+            break outer;
+          }
+        }
+      }
+
+      if (!receivedDone) {
+        setError((e) => e ?? 'Search ended unexpectedly. Please try again.');
+      }
     } catch {
       setError('Failed to reach the server. Please try again.');
     } finally {
       setIsLoading(false);
+      setSearchStep(0);
+      setStepLabel('');
     }
   };
 
@@ -132,9 +183,19 @@ export default function Home() {
 
         {/* Loading */}
         {isLoading && (
-          <div className="flex flex-col items-center justify-center py-24 text-slate-400">
-            <div className="w-9 h-9 border-4 border-slate-200 border-t-blue-500 rounded-full animate-spin mb-4" />
-            <p className="text-sm">Searching candidates and ranking matches…</p>
+          <div className="flex flex-col items-center justify-center py-24">
+            <p className="text-xs font-semibold text-slate-400 uppercase tracking-widest mb-3">
+              {searchStep > 0 ? `Step ${searchStep} of 3` : 'Starting…'}
+            </p>
+            <div className="w-72 h-1.5 bg-slate-200 rounded-full overflow-hidden mb-4">
+              <div
+                className="h-full bg-blue-500 rounded-full transition-all duration-500 ease-out"
+                style={{ width: `${searchStep === 0 ? 0 : (searchStep / 3) * 100}%` }}
+              />
+            </div>
+            <p className="text-sm text-slate-500">
+              {stepLabel || 'Preparing search…'}
+            </p>
           </div>
         )}
 
